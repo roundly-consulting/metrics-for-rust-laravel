@@ -1,62 +1,79 @@
 //! The README's usage example, run as written.
 
-use std::sync::Arc;
+#![allow(missing_docs, clippy::float_cmp)]
+
+mod common;
 
 use laravel::testing::prelude::*;
-use package_template_for_rust_laravel::{
-    PackageTemplateApi, PackageTemplateFake, PackageTemplateServiceProvider, package_template,
-};
-use package_toolkit_for_rust_laravel::locale;
+use metrics_for_rust_laravel::{MetricsServiceProvider, Period, ProgressMetric, ValueMetric, metrics};
+use serde_json::json;
+
+use common::{User, configure_with, now, user_at};
 
 fn create() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider).create()
-}
-
-fn create_repeating() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "2")])
-        .create()
+    configure_with(
+        MetricsServiceProvider::new()
+            .metric("signups", ValueMetric::new().name("Sign-ups").count(User::query()))
+            .metric(
+                "balance",
+                ProgressMetric::new()
+                    .name("Balance")
+                    .sum(User::query(), "balance")
+                    .target(10000.0),
+            ),
+    )
+    .create()
 }
 
 #[laravel::test(app = create)]
 async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada!");
+    app.travel_to(now());
+    user_at("15230", "user", Some("pro"), now()).await;
 
-    locale::set("sk");
-    assert_eq!(package_template().await?.greet("Ada").await?, "Ahoj, Ada!");
+    let api = metrics().await?;
+    let signups = api
+        .value()
+        .count(User::query())
+        .range(Period::Today)
+        .with_change_against_previous_period()
+        .to_envelope()
+        .await?;
+    assert_eq!(signups.result()["value"], json!(1.0));
+    assert_eq!(signups.result()["change"]["percentage"], json!(100.0));
+
+    let daily = api
+        .trend()
+        .count(User::query())
+        .daily()
+        .range(Period::MonthToDate)
+        .to_envelope()
+        .await?;
+    assert_eq!(daily.result()["trends"]["2023-03-10"], json!(1.0));
+    let plans = api
+        .partition()
+        .count(User::query(), "plan")
+        .limit(5)
+        .to_envelope()
+        .await?;
+    assert_eq!(plans.result()["partitions"], json!({"pro": 1.0}));
+
+    let balance = api
+        .value()
+        .sum(User::query(), "balance")
+        .range(Period::ThisMonth)
+        .result()
+        .await?;
+    assert_eq!(balance.value(), 15230.0);
+
+    let dashboard = metrics()
+        .await?
+        .dashboard(&["signups", "balance"])
+        .range(Period::ThisMonth)
+        .to_envelope()
+        .await?;
+    let written = serde_json::to_value(&dashboard)?;
+    assert_eq!(written["signups"]["name"], json!("Sign-ups"));
+    assert_eq!(written["balance"]["result"]["progress"].as_f64(), Some(152.0));
+    testing_for_rust_laravel::json::assert_no_class_names(&written);
     Ok(())
-}
-
-#[laravel::test(app = create_repeating)]
-async fn the_greeting_repeats_as_configured(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada! Hello, Ada!");
-    Ok(())
-}
-
-#[laravel::test(app = create)]
-async fn the_fake_records_calls(app: Application) -> laravel::Result<()> {
-    let fake = Arc::new(PackageTemplateFake::default());
-    app.swap_as(fake.clone() as Arc<dyn PackageTemplateApi>);
-    fake.assert_nothing_greeted();
-
-    assert_eq!(package_template().await?.greet("Ada").await?, "greeted Ada");
-    fake.assert_greeted("Ada");
-    assert_eq!(fake.greeted(), vec!["Ada".to_owned()]);
-    Ok(())
-}
-
-#[test]
-#[should_panic(expected = "wasn't greeted")]
-fn the_fake_fails_on_a_missing_call() {
-    PackageTemplateFake::default().assert_greeted("Ada");
-}
-
-#[test]
-#[should_panic(expected = "PACKAGE_TEMPLATE_REPEAT")]
-fn an_out_of_range_setting_stops_the_app() {
-    let _ = testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "9")])
-        .create();
 }

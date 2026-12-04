@@ -1,6 +1,11 @@
-//! The package's use cases. The manager calls them; call them directly when you need one
-//! without the container.
+//! The package's use cases, one struct each.
 
-mod greet;
+mod calculate_metric;
+mod flush_metric_cache;
+mod forget_metric;
+mod resolve_metric;
 
-pub use greet::Greet;
+pub use calculate_metric::CalculateMetric;
+pub use flush_metric_cache::FlushMetricCache;
+pub use forget_metric::ForgetMetric;
+pub use resolve_metric::ResolveMetric;

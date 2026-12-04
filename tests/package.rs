@@ -13,11 +13,6 @@ fn the_manifest_keeps_the_package_rules() {
 }
 
 #[test]
-fn every_language_has_the_same_lines() {
-    testing_for_rust_laravel::lang::assert_locales_match(DIR, &["en", "sk"]);
-}
-
-#[test]
 fn the_manager_reaches_every_action() {
-    testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 1);
+    testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 4);
 }
