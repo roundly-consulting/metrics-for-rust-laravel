@@ -32,8 +32,8 @@ impl Registration {
 
     fn build(&self) -> Metric {
         match &self.0 {
-            Source::Template(metric) => (**metric).clone(),
-            Source::Factory(factory) => factory(),
+            Source::Template(metric) => (**metric).clone().following_config(),
+            Source::Factory(factory) => factory().following_config(),
         }
     }
 }

@@ -200,6 +200,8 @@ pub(crate) fn progress(settings: &Settings, result: &ValueResult, target: f64, a
 #[derive(Clone, Debug)]
 pub(crate) struct TrendOptions {
     pub(crate) unit: Unit,
+    /// Whether the builder set the unit (else it follows `default_unit`).
+    pub(crate) unit_set: bool,
     pub(crate) gap_filling: bool,
     pub(crate) series: Option<String>,
 }
@@ -211,8 +213,10 @@ pub(crate) async fn trend(
     options: &TrendOptions,
 ) -> Result<crate::TrendResult, MetricsError> {
     let Some(series_column) = options.series.as_deref() else {
-        let buckets = buckets(settings, aggregate, options.unit).await?;
+        let mut buckets = buckets(settings, aggregate, options.unit).await?;
         if settings.range == Period::All {
+            // Rows without a date have no bucket: an `ALL` trend has no range to drop them.
+            buckets.shift_remove("");
             let (Some(first), Some(last)) = (buckets.keys().next(), buckets.keys().last()) else {
                 return Ok(crate::TrendResult::default());
             };
@@ -229,7 +233,10 @@ pub(crate) async fn trend(
         ));
     };
 
-    let rows = series_rows(settings, aggregate, options.unit, series_column).await?;
+    let mut rows = series_rows(settings, aggregate, options.unit, series_column).await?;
+    if settings.range == Period::All {
+        rows.retain(|row| row.date.as_deref().is_some_and(|date| !date.is_empty()));
+    }
 
     let mut cells: IndexMap<String, IndexMap<String, Group>> = IndexMap::new();
     for row in &rows {
@@ -266,7 +273,10 @@ pub(crate) async fn trend(
 
     // The totals are the ungrouped trend over the same range: adding up the series is only
     // right for an unrounded sum or count.
-    let totals = buckets(settings, aggregate, options.unit).await?;
+    let mut totals = buckets(settings, aggregate, options.unit).await?;
+    if settings.range == Period::All {
+        totals.shift_remove("");
+    }
     Ok(crate::TrendResult::new(
         merge(settings, options, &range, &totals)?,
         series,
@@ -392,6 +402,9 @@ async fn stored_span(aggregate: &Aggregate, wrapped: &str) -> Result<Option<(Tim
     Ok(span.and_then(|span| Some((span.start?, span.end?))))
 }
 
+/// The most buckets a gap-filled trend generates (per minute: about ten weeks).
+pub(crate) const MAX_BUCKETS: usize = 100_000;
+
 /// The buckets on the range's axis: every bucket from the one holding the range's start to the
 /// range's end at zero, overwritten by the database's buckets (a key the axis didn't generate
 /// stays visible), sorted as strings and rounded. Without gap filling, only the database's
@@ -413,6 +426,14 @@ fn merge(
     let mut dates: BTreeMap<String, f64> = BTreeMap::new();
     let mut step = options.unit.start_of_bucket(&start)?;
     while step <= end {
+        // A wide window with a fine unit (a century per minute) would allocate without bound
+        // and block the worker: refuse it like an unreadable range.
+        if dates.len() >= MAX_BUCKETS {
+            return Err(MetricsError::InvalidRange(format!(
+                "more than {MAX_BUCKETS} {} buckets",
+                options.unit.as_str()
+            )));
+        }
         dates.insert(options.unit.format(&step), 0.0);
         step = options.unit.step(&step)?;
     }

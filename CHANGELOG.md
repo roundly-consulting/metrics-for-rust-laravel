@@ -15,3 +15,16 @@ All notable changes to `metrics-for-rust-laravel` are documented in this file. T
 - PHP's rounding in all eight modes, and its float format in the JSON envelope.
 - The metric registry, dashboards, the result cache with per-key invalidation, the
   `MetricCalculated` event, the `metrics:list` and `metrics:show` commands and `MetricsFake`.
+
+### Fixed
+
+- A model query keeps the connection it was put on, and the cache key includes the connection.
+- A template registered on the provider follows the configured `default_range`, `precision` and
+  `default_unit`.
+- A gap-filled trend of more than 100 000 buckets is refused with `InvalidRange`.
+- A custom bound with a multibyte character in its offset is an `InvalidRange`, not a panic.
+- Rows stored in the last second of a window (microseconds) count in it.
+- `date`, `time` and JSON group keys read as text on PostgreSQL and MySQL; an unknown column
+  type is an error instead of the `''` group.
+- An `ALL` trend skips rows whose date column is NULL.
+- A failed read of the cache's generation tokens is an error, never a stale hit.

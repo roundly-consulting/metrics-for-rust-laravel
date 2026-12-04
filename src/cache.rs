@@ -48,13 +48,10 @@ impl ResultCache {
     }
 
     /// The current generation of a scope: changes whenever the scope is forgotten or the whole
-    /// cache is flushed.
+    /// cache is flushed. A failed read is an error, never the initial generation: that would
+    /// serve an entry written before the last `forget`.
     pub(crate) async fn generation(&self, scope: &str) -> Result<String, MetricsError> {
-        let tokens: Vec<Option<String>> = self
-            .repository
-            .many([self.global_key(), self.scope_key(scope)])
-            .await
-            .unwrap_or_default();
+        let tokens: Vec<Option<String>> = self.repository.many([self.global_key(), self.scope_key(scope)]).await?;
         let token = |index: usize| tokens.get(index).cloned().flatten().unwrap_or_else(|| "0".to_owned());
         Ok(format!("{}.{}", token(0), token(1)))
     }

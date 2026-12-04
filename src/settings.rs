@@ -53,6 +53,17 @@ pub(crate) struct Settings {
     pub(crate) cache_ttl: Option<CacheTtl>,
     pub(crate) cache_key: Option<String>,
     pub(crate) key: Option<String>,
+    /// Which values still are the configured defaults (not set on the builder): they follow the
+    /// running application's config when the metric runs, so a metric built before the config
+    /// existed (a provider's template) doesn't freeze the built-in defaults.
+    pub(crate) from_config: FromConfig,
+}
+
+/// The settings a builder hasn't set yet.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FromConfig {
+    pub(crate) range: bool,
+    pub(crate) precision: bool,
 }
 
 impl fmt::Debug for Settings {
@@ -92,11 +103,26 @@ impl Default for Settings {
             cache_ttl: None,
             cache_key: None,
             key: None,
+            from_config: FromConfig {
+                range: true,
+                precision: true,
+            },
         }
     }
 }
 
 impl Settings {
+    /// Takes the running application's `default_range` and `precision` for what the builder
+    /// didn't set.
+    pub(crate) fn follow_config(&mut self, config: &MetricsConfig) {
+        if self.from_config.range {
+            self.range = config.default_range;
+        }
+        if self.from_config.precision {
+            self.precision = config.precision;
+        }
+    }
+
     /// The metric's range on its reporting clock.
     pub(crate) fn date_range(&self) -> DateRange {
         let range = if self.range == Period::Custom {
@@ -116,6 +142,7 @@ impl Settings {
     /// another keeps the last ones (which only a custom period reads).
     pub(crate) fn set_range(&mut self, period: Period, start: Option<String>, end: Option<String>) {
         self.range = period;
+        self.from_config.range = false;
         if period == Period::Custom {
             self.custom_start = start;
             self.custom_end = end;
@@ -210,6 +237,7 @@ macro_rules! settings_methods {
             let settings = self.settings_mut();
             settings.precision = precision;
             settings.rounding = mode;
+            settings.from_config.precision = false;
             self
         }
 

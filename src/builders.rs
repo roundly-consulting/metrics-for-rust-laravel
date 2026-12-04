@@ -303,6 +303,7 @@ impl TrendMetric {
             aggregate: None,
             options: TrendOptions {
                 unit: MetricsConfig::current().default_unit,
+                unit_set: false,
                 gap_filling: true,
                 series: None,
             },
@@ -364,6 +365,7 @@ impl TrendMetric {
     #[must_use]
     pub const fn unit(mut self, unit: Unit) -> Self {
         self.options.unit = unit;
+        self.options.unit_set = true;
         self
     }
 

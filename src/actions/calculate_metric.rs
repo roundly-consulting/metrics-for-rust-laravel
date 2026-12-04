@@ -23,6 +23,7 @@ impl CalculateMetric {
     /// The metric's calculation errors, and cache or event errors.
     pub async fn execute(&self, metric: &Metric) -> Result<MetricResult, MetricsError> {
         let started = Instant::now();
+        let metric = &metric.clone().following_config();
         let settings = metric.settings();
         let caching = settings.cache.unwrap_or_else(|| MetricsConfig::current().cache_enabled);
 

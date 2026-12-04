@@ -85,11 +85,13 @@ impl DateRange {
         self.resolve(true)
     }
 
-    /// A window's bounds as the timestamps a query compares stored rows with. Laravel binds a
-    /// date at whole seconds, so the bounds are truncated to the second.
+    /// A window's bounds as the timestamps a query compares stored rows with: from the start of
+    /// its first second to the last microsecond of its last one. PHP binds whole seconds against
+    /// whole-second columns; Laravel Rust stores microseconds, so a row at `23:59:59.5` must still
+    /// fall in the window that ends at `23:59:59`.
     pub(crate) fn storage_bounds(&self, previous: bool) -> Result<(Timestamp, Timestamp), MetricsError> {
         let (start, end) = self.resolve(previous)?;
-        Ok((whole_second(start.timestamp()), whole_second(end.timestamp())))
+        Ok((whole_second(start.timestamp()), end_of_second(end.timestamp())))
     }
 
     fn resolve(&self, previous: bool) -> Result<(ZonedDateTime, ZonedDateTime), MetricsError> {
@@ -213,6 +215,14 @@ fn whole_second(timestamp: Timestamp) -> Timestamp {
     Timestamp::from_second(timestamp.as_second()).unwrap_or(timestamp)
 }
 
+/// The last microsecond of `timestamp`'s second.
+fn end_of_second(timestamp: Timestamp) -> Timestamp {
+    let second = whole_second(timestamp);
+    second
+        .checked_add(laravel::time::SignedDuration::from_micros(999_999))
+        .unwrap_or(second)
+}
+
 /// The wall-clock time, without its fraction of a second (PHP formats `Y-m-d H:i:s`).
 fn wall_clock(moment: &ZonedDateTime) -> DateTime {
     moment
@@ -294,7 +304,8 @@ fn split_offset(text: &str) -> Option<(&str, Option<i32>)> {
     let (time, offset) = text.split_at(index);
     let sign = if offset.starts_with('-') { -1 } else { 1 };
     let digits: String = offset[1..].chars().filter(|character| *character != ':').collect();
-    if digits.len() != 4 {
+    // ASCII digits only, so the byte slices below stay on character boundaries.
+    if digits.len() != 4 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     let hours = number::<i32>(&digits[..2], 2)?;

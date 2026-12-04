@@ -5,7 +5,7 @@ use std::fmt;
 use laravel::db::{self, AnyRow, Builder, Decode, Driver, FromRow};
 use laravel::model::Model;
 use laravel::numeric::Decimal;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, civil};
 use laravel_database::db::BuilderInternals;
 
 use crate::error::MetricsError;
@@ -67,11 +67,26 @@ impl MetricQuery {
         Ok(self.source.driver()?)
     }
 
-    /// What the cache key knows the query by: its model, SQL and bindings.
+    /// What the cache key knows the query by: the connection it runs on, its model, SQL and
+    /// bindings (the PHP twin's `queryIdentity()`), so two connections never share a result.
     pub(crate) fn identity(&self) -> Result<serde_json::Value, MetricsError> {
         let sql = self.source.to_sql()?;
         let bindings: Vec<String> = sql.bindings().iter().map(|value| format!("{value:?}")).collect();
-        Ok(serde_json::json!([self.model, sql.text(), bindings]))
+        Ok(serde_json::json!([self.connection(), self.model, sql.text(), bindings]))
+    }
+
+    /// The connection the query runs on: a named one, a handle's name, or the default (or the
+    /// `db::using_connection` override) resolved now.
+    fn connection(&self) -> String {
+        // The framework keeps a query's routing in a hidden field whose type isn't nameable
+        // outside it; its `Debug` names the connection (`Named("reporting")`,
+        // `Connection(Postgres(Connection { name: "reporting", .. }))`).
+        let on = format!("{:?}", self.source.on);
+        if on == "Default" {
+            format!("Named({:?})", db::manager().default_connection_name())
+        } else {
+            on
+        }
     }
 }
 
@@ -80,8 +95,15 @@ impl<M: Model> From<Builder<M>> for MetricQuery {
     /// names (`users.balance`) keep working.
     fn from(query: Builder<M>) -> Self {
         let table = M::META.table;
+        // `db::sub` keeps only the statement, so carry the query's own routing over: the
+        // connection it was put on (`.connection(..)`, a relation of a model read elsewhere), or
+        // the model's static one.
+        let on = query.on.clone();
         let mut source = db::table(db::sub(query.unordered(), table));
-        if let Some(connection) = M::META.connection {
+        source.on = on;
+        if let Some(connection) = M::META.connection
+            && format!("{:?}", source.on) == "Default"
+        {
             source = source.connection(connection);
         }
         let created_at = M::META.created_at.as_ref().map_or("created_at", |stamp| stamp.name);
@@ -121,7 +143,10 @@ impl Decode for Number {
 }
 
 /// A group's key as the PHP twin's array key reads it: text as it is, an integer in decimal, a
-/// boolean as `0`/`1`, a float as PHP casts it, NULL as `''`.
+/// boolean as `0`/`1`, a float as PHP casts it, a date, time or timestamp as PDO's text
+/// (`2023-03-01`, `10:00:00`, `2023-03-01 10:00:00`), JSON as its text, NULL as `''`. A value of
+/// any other type (a PostgreSQL enum, say) is an error rather than a silent `''`, which would fold
+/// every row into the NULL group: cast such a column to text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct GroupKey(pub(crate) String);
 
@@ -141,8 +166,18 @@ impl Decode for GroupKey {
             value.map_or_else(String::new, |value| value.to_string())
         } else if let Ok(value) = row.try_get::<Option<Timestamp>>(index) {
             value.map_or_else(String::new, |value| value.strftime("%Y-%m-%d %H:%M:%S").to_string())
+        } else if let Ok(value) = row.try_get::<Option<civil::Date>>(index) {
+            value.map_or_else(String::new, |value| value.strftime("%Y-%m-%d").to_string())
+        } else if let Ok(value) = row.try_get::<Option<civil::DateTime>>(index) {
+            value.map_or_else(String::new, |value| value.strftime("%Y-%m-%d %H:%M:%S").to_string())
+        } else if let Ok(value) = row.try_get::<Option<civil::Time>>(index) {
+            value.map_or_else(String::new, |value| value.strftime("%H:%M:%S").to_string())
+        } else if let Ok(value) = row.try_get::<Option<serde_json::Value>>(index) {
+            value.map_or_else(String::new, |value| value.to_string())
         } else {
-            String::new()
+            return Err(laravel::Error::msg(format!(
+                "metrics can't read the type of group column {index}; cast it to text"
+            )));
         };
         Ok(Self(key))
     }

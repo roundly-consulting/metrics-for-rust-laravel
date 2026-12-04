@@ -5,6 +5,7 @@
 pub enum MetricsError {
     /// A `metrics` setting is present but unusable (`InvalidConfigurationException`).
     #[error("{0}")]
+    #[status(500)]
     InvalidConfiguration(String),
 
     /// A range that isn't a [`Period`](crate::Period), or a bound that can't be read
@@ -22,11 +23,13 @@ pub enum MetricsError {
     #[error(
         "No query was provided. Call one of count(), sum(), average(), max() or min() before resolving the metric."
     )]
+    #[status(500)]
     IncompleteMetric,
 
     /// A metric calculated another result type than its reader expects
     /// (`UnexpectedResultException`).
     #[error("Metric [{metric}] must calculate a [{expected}], but calculated a [{actual}].")]
+    #[status(500)]
     UnexpectedResult {
         /// The metric's name.
         metric: String,

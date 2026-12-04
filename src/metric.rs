@@ -8,6 +8,7 @@ use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 
 use crate::actions::CalculateMetric;
+use crate::config::MetricsConfig;
 use crate::error::MetricsError;
 use crate::settings::{Settings, settings_methods};
 use crate::{
@@ -180,8 +181,9 @@ impl Metric {
     ///
     /// As [`result`](Self::result).
     pub async fn to_envelope(&self) -> Result<Envelope, MetricsError> {
-        let result = self.result().await?;
-        let settings = self.settings();
+        let metric = self.clone().following_config();
+        let result = metric.result().await?;
+        let settings = metric.settings();
         Ok(Envelope::new(json!({
             "name": self.display_name(),
             "description": settings.description,
@@ -266,6 +268,19 @@ impl Metric {
             Kind::Custom { .. } => "Metric",
             Kind::Fake { .. } => "Fake Metric",
         }
+    }
+
+    /// The metric with the running application's defaults for what its builder didn't set
+    /// (`default_range`, `precision`, a trend's `default_unit`).
+    pub(crate) fn following_config(mut self) -> Self {
+        let config = MetricsConfig::current();
+        self.settings_mut().follow_config(&config);
+        if let Kind::Trend(trend) = &mut self.0
+            && !trend.options.unit_set
+        {
+            trend.options.unit = config.default_unit;
+        }
+        self
     }
 
     /// Tags the metric with the registry key it was resolved under.
