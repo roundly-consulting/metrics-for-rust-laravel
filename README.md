@@ -28,8 +28,13 @@ over date ranges on a reporting clock, with caching and one JSON envelope per me
 Requires Rust 1.99 and Laravel Rust 0.2.
 
 ```bash
-cargo add metrics-for-rust-laravel --features postgres   # or mysql, sqlite: your database
+cargo add metrics-for-rust-laravel
 ```
+
+The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and
+docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`, `database-mysql` or
+`database-sqlite`) completes the build. The enum `Helpers` trait (`label()`, `to_options()`) is
+re-exported at the crate root, so no other crate is needed.
 
 ## Usage
 

@@ -64,7 +64,15 @@ pub use registry::{MetricRegistry, Registration};
 pub use result::{MetricResult, PartitionResult, ProgressResult, TrendResult, ValueResult};
 pub use settings::CacheTtl;
 
+/// The enum helpers (`label()`, `to_options()`) of [`Period`], [`Unit`] and [`RoundingMode`].
+pub use enums_for_rust_laravel::Helpers;
+
 /// The package's API, as registered in the container: the manager, or a fake in tests.
+///
+/// # Errors
+///
+/// [`NoApplication`](package_toolkit_for_rust_laravel::app::NoApplication) outside an
+/// application, or an error before the provider registered.
 pub async fn metrics() -> laravel::Result<Inject<dyn MetricsApi>> {
-    laravel::resolve::<dyn MetricsApi>().await
+    package_toolkit_for_rust_laravel::app::resolve::<dyn MetricsApi>().await
 }

@@ -8,6 +8,7 @@ All notable changes to `metrics-for-rust-laravel` are documented in this file. T
 
 ### Added
 
+- `Helpers` (enum `label()` / `to_options()`) re-exported at the crate root.
 - Value, trend, progress and partition metrics over any model or table query, with count, sum,
   average, max and min aggregates.
 - The PHP twin's 22 date ranges, a reporting timezone with daylight-saving-aware buckets, minute
@@ -18,6 +19,7 @@ All notable changes to `metrics-for-rust-laravel` are documented in this file. T
 
 ### Fixed
 
+- `metrics()` returns an error outside an application instead of panicking.
 - A model query keeps the connection it was put on, and the cache key includes the connection.
 - A template registered on the provider follows the configured `default_range`, `precision` and
   `default_unit`.
