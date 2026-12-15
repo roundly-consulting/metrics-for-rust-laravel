@@ -274,3 +274,50 @@ fn every_error_has_its_documented_status() {
     assert_eq!(status(MetricsError::InvalidRange("x".to_owned())), 422);
     assert_eq!(status(MetricsError::UnknownMetric("x".to_owned())), 404);
 }
+
+#[laravel::test(app = common::create)]
+async fn date_and_space_separated_rows_fall_inside_their_window(app: Application) -> laravel::Result<()> {
+    app.travel_to(now());
+    db::table("days")
+        .insert(db::values! { "day": "2023-03-10".parse::<Date>().expect("date") })
+        .await?;
+    let days = || MetricQuery::table(db::table("days"));
+    let today = ValueMetric::new().count(days()).date_column("day").range(Period::Today);
+    assert_eq!(today.result().await?.value(), 1.0, "a DATE row counts today");
+    let trend = TrendMetric::new()
+        .count(days())
+        .date_column("day")
+        .daily()
+        .range(Period::Days7)
+        .result()
+        .await?;
+    let day = trend.trends().iter().find(|(key, _)| key == "2023-03-10");
+    assert_eq!(day.map(|(_, value)| *value), Some(1.0));
+    let partition = PartitionMetric::new()
+        .count(days(), "day")
+        .date_column("day")
+        .range(Period::Today)
+        .result()
+        .await?;
+    assert_eq!(partition.values(), [1.0]);
+
+    if common::on_sqlite() {
+        // Rows the PHP app or a CURRENT_TIMESTAMP default wrote: `YYYY-MM-DD HH:MM:SS` text.
+        for at in ["2023-03-10 09:00:00", "2023-03-09 09:00:00"] {
+            db::table("occurrences")
+                .insert(db::values! { "occurredAt": at })
+                .await?;
+        }
+        let occurrences = || MetricQuery::table(db::table("occurrences"));
+        for period in [Period::Today, Period::Yesterday] {
+            let value = ValueMetric::new()
+                .count(occurrences())
+                .date_column("occurredAt")
+                .range(period)
+                .result()
+                .await?;
+            assert_eq!(value.value(), 1.0, "{period}");
+        }
+    }
+    Ok(())
+}

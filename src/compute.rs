@@ -90,8 +90,18 @@ fn raw(sql: String) -> db::Raw {
     db::raw!(AssertSqlSafe(sql))
 }
 
-fn between(builder: Builder, column: &str, bounds: (Timestamp, Timestamp)) -> Builder {
-    builder.filter(db::col(column).between(bounds.0, bounds.1))
+/// The rows whose date column falls inside `bounds`. SQLite compares text: Laravel Rust stores
+/// `2026-01-01T09:00:00+00:00`, a DATE column `2026-01-01` and the PHP app or a `CURRENT_TIMESTAMP`
+/// default `2026-01-01 09:00:00`, which don't sort against each other. `datetime()` reads them
+/// all as `YYYY-MM-DD HH:MM:SS`, compared with whole-second UTC bounds.
+fn between(builder: Builder, grammar: &dyn QueryExpression, column: &str, bounds: (Timestamp, Timestamp)) -> Builder {
+    let wrapped = grammar.wrap(column);
+    let comparable = grammar.comparable(&wrapped);
+    if comparable == wrapped {
+        return builder.filter(db::col(column).between(bounds.0, bounds.1));
+    }
+    let text = |at: Timestamp| at.strftime("%Y-%m-%d %H:%M:%S").to_string();
+    builder.filter(db::expr(raw(comparable)).between(text(bounds.0), text(bounds.1)))
 }
 
 /// `round()` with the metric's precision and mode.
@@ -155,7 +165,7 @@ async fn single(
             .base()
             .select([raw(format!("{}({})", aggregate.function.sql(), grammar.wrap(column))).alias("aggregate")]);
     if let Some(bounds) = bounds {
-        query = between(query, date_column, bounds);
+        query = between(query, grammar, date_column, bounds);
     }
     let row: Option<AggregateRow> = query.first().await?;
     let value = row.and_then(|row| row.group.aggregate).unwrap_or(0.0);
@@ -310,7 +320,7 @@ async fn buckets(
         .alias("aggregate"),
         raw(expression.clone()).alias("aggregate_date"),
     ]);
-    let query = ranged(settings, query, &date_column)?
+    let query = ranged(settings, grammar, query, &date_column)?
         .group_by([raw(expression)])
         .order_by(db::col("aggregate_date").asc());
 
@@ -343,19 +353,30 @@ async fn series_rows(
         selections.push(raw(format!("sum({column})")).alias("aggregate_sum"));
         selections.push(raw(format!("count({column})")).alias("aggregate_count"));
     }
-    let query = ranged(settings, aggregate.query.base().select(selections), &date_column)?
-        .group_by([raw(expression), raw(series)])
-        .order_by(db::col("aggregate_date").asc());
+    let query = ranged(
+        settings,
+        grammar,
+        aggregate.query.base().select(selections),
+        &date_column,
+    )?
+    .group_by([raw(expression), raw(series)])
+    .order_by(db::col("aggregate_date").asc());
     Ok(query.get().await?)
 }
 
 /// The query limited to the metric's range, unless it covers everything.
-fn ranged(settings: &Settings, query: Builder, date_column: &str) -> Result<Builder, MetricsError> {
+fn ranged(
+    settings: &Settings,
+    grammar: &dyn QueryExpression,
+    query: Builder,
+    date_column: &str,
+) -> Result<Builder, MetricsError> {
     if settings.range == Period::All {
         return Ok(query);
     }
     Ok(between(
         query,
+        grammar,
         date_column,
         settings.date_range().storage_bounds(false)?,
     ))
@@ -521,7 +542,7 @@ async fn groups(settings: &Settings, aggregate: &Aggregate, group: &str) -> Resu
         .select(selections)
         .group_by(["aggregate_partition"])
         .order_by(db::col("aggregate").desc());
-    let query = ranged(settings, query, &aggregate.date_column())?;
+    let query = ranged(settings, grammar, query, &aggregate.date_column())?;
     let rows: Vec<AggregateRow> = query.get().await?;
 
     let mut groups: IndexMap<String, Group> = IndexMap::new();

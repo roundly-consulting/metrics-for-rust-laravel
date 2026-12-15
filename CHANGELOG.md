@@ -30,3 +30,6 @@ All notable changes to `metrics-for-rust-laravel` are documented in this file. T
   type is an error instead of the `''` group.
 - An `ALL` trend skips rows whose date column is NULL.
 - A failed read of the cache's generation tokens is an error, never a stale hit.
+- On SQLite the range filter compares `datetime(column)` with whole-second UTC bounds, so DATE
+  columns and `YYYY-MM-DD HH:MM:SS` rows (written by the PHP app or a `CURRENT_TIMESTAMP` default)
+  fall inside their window in value, trend and partition metrics.
