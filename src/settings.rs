@@ -57,6 +57,8 @@ pub(crate) struct Settings {
     /// running application's config when the metric runs, so a metric built before the config
     /// existed (a provider's template) doesn't freeze the built-in defaults.
     pub(crate) from_config: FromConfig,
+    /// The instant one calculation resolves its ranges against (see [`Settings::pinned`]).
+    pub(crate) now: Option<Timestamp>,
 }
 
 /// The settings a builder hasn't set yet.
@@ -107,6 +109,7 @@ impl Default for Settings {
                 range: true,
                 precision: true,
             },
+            now: None,
         }
     }
 }
@@ -130,7 +133,15 @@ impl Settings {
         } else {
             DateRange::new(self.range)
         };
-        range.timezone(self.timezone.as_deref())
+        range.timezone(self.timezone.as_deref()).at(self.now)
+    }
+
+    /// A copy with the clock read once: every range the calculation resolves (the SQL filter,
+    /// the bucket expression, the comparison and the gap-filled axis) uses the same "now".
+    pub(crate) fn pinned(&self) -> Self {
+        let mut pinned = self.clone();
+        pinned.now = Some(self.now.unwrap_or_else(crate::range::clock_now));
+        pinned
     }
 
     /// The reporting timezone's name.

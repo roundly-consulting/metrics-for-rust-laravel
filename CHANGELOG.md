@@ -37,3 +37,7 @@ All notable changes to `metrics-for-rust-laravel` are documented in this file. T
   sorted them first), so a limited partition keeps the right top groups.
 - The fake's canned stand-in takes on the registered metric's range, custom bounds and timezone,
   so its envelope and `current_range()` match the real metric.
+- A calculation reads the clock once: its SQL filter, bucket expression, comparison and gap-filled
+  axis agree on the window even when a bucket boundary passes while it runs.
+- `DateRange::current()` and `previous()` read the system clock outside an application instead of
+  panicking.

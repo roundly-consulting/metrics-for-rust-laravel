@@ -9,6 +9,15 @@ use crate::config::MetricsConfig;
 use crate::error::MetricsError;
 use crate::{Period, Unit};
 
+/// The application's clock (a test can move it), or the system's outside an application, where
+/// `laravel::now()` would panic.
+pub(crate) fn clock_now() -> Timestamp {
+    match laravel::context::Context::current() {
+        Some(_) => laravel::now().timestamp(),
+        None => Timestamp::now(),
+    }
+}
+
 /// The storage clock: Laravel Rust stores every timestamp in UTC.
 pub(crate) const STORAGE_TIMEZONE: &str = "UTC";
 
@@ -24,6 +33,8 @@ pub struct DateRange {
     start: Option<String>,
     end: Option<String>,
     timezone: Option<String>,
+    /// The instant "now" means, when a calculation pinned one.
+    now: Option<Timestamp>,
 }
 
 impl DateRange {
@@ -34,6 +45,7 @@ impl DateRange {
             start: None,
             end: None,
             timezone: None,
+            now: None,
         }
     }
 
@@ -46,6 +58,7 @@ impl DateRange {
             start: start.map(str::to_owned),
             end: end.map(str::to_owned),
             timezone: None,
+            now: None,
         }
     }
 
@@ -53,6 +66,14 @@ impl DateRange {
     #[must_use]
     pub fn timezone(mut self, timezone: Option<&str>) -> Self {
         self.timezone = timezone.map(str::to_owned);
+        self
+    }
+
+    /// Resolves the range against `now` instead of reading the clock on every resolution: one
+    /// calculation pins it, so its filter, buckets and axis agree on the window.
+    #[must_use]
+    pub(crate) const fn at(mut self, now: Option<Timestamp>) -> Self {
+        self.now = now;
         self
     }
 
@@ -96,7 +117,7 @@ impl DateRange {
 
     fn resolve(&self, previous: bool) -> Result<(ZonedDateTime, ZonedDateTime), MetricsError> {
         let tz = zone(&self.timezone_name())?;
-        let now = laravel::now().timestamp().to_zoned_datetime(tz.clone());
+        let now = self.now.unwrap_or_else(clock_now).to_zoned_datetime(tz.clone());
         let clock = Clock { tz };
 
         let base = |days: i64| clock.sub_days(&now, days);

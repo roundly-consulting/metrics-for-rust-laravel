@@ -341,3 +341,39 @@ async fn a_null_group_ranks_last_on_every_engine(_app: Application) -> laravel::
     );
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn one_calculation_reads_the_clock_once(app: Application) -> laravel::Result<()> {
+    // 23:59:59 in Bratislava: a second later it is tomorrow there.
+    app.travel_to(utc("2023-03-10 22:59:59"));
+    user_at("1", "user", None, utc("2023-03-10 11:00:00")).await;
+    // Every query moves the clock a second on, as a slow database would.
+    let clock = app.clone();
+    db::manager().before_executing(move |_| {
+        clock.travel(laravel::time::SignedDuration::from_secs(1));
+        Ok(())
+    });
+    let trend = TrendMetric::new()
+        .count(User::query())
+        .unit(Unit::Hour)
+        .range(Period::Today)
+        .timezone("Europe/Bratislava")
+        .result()
+        .await?;
+    assert_eq!(trend.trends().len(), 24, "{:?}", trend.trends());
+    assert!(
+        trend
+            .trends()
+            .iter()
+            .any(|(key, value)| key.starts_with("2023-03-10 12") && *value == 1.0)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_date_range_resolves_outside_an_application() {
+    let range = DateRange::new(Period::Today).timezone(Some("UTC"));
+    let (start, end) = range.current().expect("today");
+    assert!(start < end);
+    assert!(range.previous().is_ok());
+}

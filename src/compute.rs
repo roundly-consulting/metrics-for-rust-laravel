@@ -115,6 +115,7 @@ pub(crate) async fn value(
     aggregate: &Aggregate,
     comparison: &Comparison,
 ) -> Result<ValueResult, MetricsError> {
+    let settings = &settings.pinned();
     let column = aggregate.column();
     let date_column = aggregate.date_column();
 
@@ -139,7 +140,10 @@ pub(crate) async fn value(
             } else {
                 DateRange::new(period)
             };
-            compared.timezone(settings.timezone.as_deref()).storage_bounds(false)?
+            compared
+                .timezone(settings.timezone.as_deref())
+                .at(settings.now)
+                .storage_bounds(false)?
         }
     };
     let previous = single(settings, aggregate, &column, Some(previous_bounds), &date_column).await?;
@@ -222,6 +226,7 @@ pub(crate) async fn trend(
     aggregate: &Aggregate,
     options: &TrendOptions,
 ) -> Result<crate::TrendResult, MetricsError> {
+    let settings = &settings.pinned();
     let Some(series_column) = options.series.as_deref() else {
         let mut buckets = buckets(settings, aggregate, options.unit).await?;
         if settings.range == Period::All {
@@ -299,7 +304,9 @@ fn bucket_span(settings: &Settings, unit: Unit, first: &str, last: &str) -> Resu
     let text = |datetime: laravel::time::civil::DateTime| datetime.strftime("%Y-%m-%d %H:%M:%S").to_string();
     let start = text(unit.parse(first, false)?);
     let end = text(unit.parse(last, true)?);
-    Ok(DateRange::custom(Some(&start), Some(&end)).timezone(settings.timezone.as_deref()))
+    Ok(DateRange::custom(Some(&start), Some(&end))
+        .timezone(settings.timezone.as_deref())
+        .at(settings.now))
 }
 
 /// The buckets with rows, keyed by the SQL bucket key, in the database's order.
@@ -481,6 +488,7 @@ pub(crate) async fn partition(
     aggregate: &Aggregate,
     options: &PartitionOptions,
 ) -> Result<crate::PartitionResult, MetricsError> {
+    let settings = &settings.pinned();
     let groups = groups(settings, aggregate, &options.group).await?;
     let round_all = |groups: &[(String, Group)]| -> Vec<(String, f64)> {
         groups

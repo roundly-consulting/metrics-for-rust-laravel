@@ -322,7 +322,7 @@ impl Metric {
             Kind::Partition(metric) => metric.calculate().await,
             Kind::Custom { settings, calculate } => {
                 calculate(MetricScope {
-                    range: settings.date_range(),
+                    range: settings.pinned().date_range(),
                     precision: settings.precision,
                     rounding: settings.rounding,
                     key: settings.key.clone(),
