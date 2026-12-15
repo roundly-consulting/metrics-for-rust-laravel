@@ -35,3 +35,5 @@ All notable changes to `metrics-for-rust-laravel` are documented in this file. T
   fall inside their window in value, trend and partition metrics.
 - Partition groups are ranked largest first with NULL aggregates last on every engine (PostgreSQL
   sorted them first), so a limited partition keeps the right top groups.
+- The fake's canned stand-in takes on the registered metric's range, custom bounds and timezone,
+  so its envelope and `current_range()` match the real metric.

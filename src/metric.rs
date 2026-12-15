@@ -289,7 +289,8 @@ impl Metric {
         self
     }
 
-    /// Takes on the presentation of the registered metric a canned stand-in replaces.
+    /// Takes on the presentation and the range of the registered metric a canned stand-in
+    /// replaces.
     pub(crate) fn standing_in_for(mut self, registered: &Self) -> Self {
         let name = registered.display_name();
         let source = registered.settings().clone();
@@ -299,6 +300,12 @@ impl Metric {
         settings.prefix = source.prefix;
         settings.suffix = source.suffix;
         settings.formatter = source.formatter;
+        // The window too, so the envelope's `range` and `current_range()` match the real one.
+        settings.range = source.range;
+        settings.custom_start = source.custom_start;
+        settings.custom_end = source.custom_end;
+        settings.timezone = source.timezone;
+        settings.from_config.range = source.from_config.range;
         self
     }
 

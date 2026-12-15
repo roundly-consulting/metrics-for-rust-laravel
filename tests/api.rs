@@ -336,6 +336,31 @@ async fn the_fake_answers_canned_results_dressed_as_the_registered_metric(app: A
     Ok(())
 }
 
+fn faked_with_a_range() -> Application {
+    configure_with(MetricsServiceProvider::new().metric(
+        "signups",
+        Registration::factory(|| {
+            ValueMetric::new()
+                .count(User::query())
+                .range(Period::Days30)
+                .timezone("Europe/Bratislava")
+        }),
+    ))
+    .create()
+}
+
+#[laravel::test(app = faked_with_a_range)]
+async fn the_fake_stands_in_with_the_registered_range(app: Application) -> laravel::Result<()> {
+    app.travel_to(now());
+    let real = metrics().await?.get("signups")?.to_envelope().await?;
+    let registry = metrics().await?.registry();
+    swap(&app, MetricsFake::keeping(registry).with("signups", 42));
+    let faked = metrics().await?.get("signups")?.to_envelope().await?;
+    assert_eq!(faked.as_value()["range"], real.as_value()["range"]);
+    assert_eq!(faked.as_value()["range"]["current"], json!("30"));
+    Ok(())
+}
+
 #[laravel::test(app = faked)]
 async fn the_fake_accepts_every_canned_shape(app: Application) -> laravel::Result<()> {
     app.travel_to(now());
