@@ -321,3 +321,23 @@ async fn date_and_space_separated_rows_fall_inside_their_window(app: Application
     }
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn a_null_group_ranks_last_on_every_engine(_app: Application) -> laravel::Result<()> {
+    for (group, points) in [("a", Some(100)), ("a", Some(50)), ("b", None), ("c", Some(10))] {
+        db::table("scores")
+            .insert(db::values! { "grp": group, "points": points })
+            .await?;
+    }
+    let result = PartitionMetric::new()
+        .sum(MetricQuery::table(db::table("scores")), "grp", "points")
+        .range(Period::All)
+        .limit(1)
+        .result()
+        .await?;
+    assert_eq!(
+        result.partitions(),
+        &[("a".to_owned(), 150.0), ("Other".to_owned(), 10.0)]
+    );
+    Ok(())
+}

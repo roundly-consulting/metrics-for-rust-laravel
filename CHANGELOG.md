@@ -33,3 +33,5 @@ All notable changes to `metrics-for-rust-laravel` are documented in this file. T
 - On SQLite the range filter compares `datetime(column)` with whole-second UTC bounds, so DATE
   columns and `YYYY-MM-DD HH:MM:SS` rows (written by the PHP app or a `CURRENT_TIMESTAMP` default)
   fall inside their window in value, trend and partition metrics.
+- Partition groups are ranked largest first with NULL aggregates last on every engine (PostgreSQL
+  sorted them first), so a limited partition keeps the right top groups.

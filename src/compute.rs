@@ -546,29 +546,27 @@ async fn groups(settings: &Settings, aggregate: &Aggregate, group: &str) -> Resu
     let rows: Vec<AggregateRow> = query.get().await?;
 
     let mut groups: IndexMap<String, Group> = IndexMap::new();
-    let mut merged = false;
     for row in rows {
         let key = row.key.unwrap_or_default();
         // NULL and '' are two groups to the database but one key here: merge them.
         if let Some(existing) = groups.get(&key) {
             let combined = merge_groups(aggregate.function, existing, &row.group);
             groups.insert(key, combined);
-            merged = true;
             continue;
         }
         groups.insert(key, row.group);
     }
 
     let mut groups: Vec<(String, Group)> = groups.into_iter().collect();
-    // A merged group can outgrow the groups ranked above it.
-    if merged {
-        groups.sort_by(|(_, a), (_, b)| {
-            b.aggregate
-                .unwrap_or(0.0)
-                .partial_cmp(&a.aggregate.unwrap_or(0.0))
-                .unwrap_or(Ordering::Equal)
-        });
-    }
+    // Ranked here, not only by the SQL: a merged group can outgrow the groups ranked above it, and
+    // PostgreSQL sorts a NULL aggregate first where SQLite and MySQL sort it last. A stable sort,
+    // largest first, NULL last, keeps the database's order among equals.
+    groups.sort_by(|(_, a), (_, b)| match (a.aggregate, b.aggregate) {
+        (Some(a), Some(b)) => b.partial_cmp(&a).unwrap_or(Ordering::Equal),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    });
     Ok(groups)
 }
 
