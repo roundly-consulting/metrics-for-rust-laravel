@@ -25,7 +25,7 @@ over date ranges on a reporting clock, with caching and one JSON envelope per me
 
 ## Installation
 
-Requires Rust 1.99 and Laravel Rust 0.2.
+Requires Rust 1.99 and Laravel Rust 0.3.
 
 ```bash
 cargo add metrics-for-rust-laravel

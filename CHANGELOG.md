@@ -6,6 +6,11 @@ All notable changes to `metrics-for-rust-laravel` are documented in this file. T
 
 ## Unreleased
 
+### Changed
+
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`, `laravel-rust-database = "0.3"`); test migrations take
+  0.3's `Transaction`.
+
 ### Added
 
 - `Helpers` (enum `label()` / `to_options()`) re-exported at the crate root.

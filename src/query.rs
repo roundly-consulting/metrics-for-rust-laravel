@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use laravel::db::{self, AnyRow, Builder, Decode, Driver, FromRow};
+use laravel::db::{self, Builder, Decode, Driver, FromRow, Row};
 use laravel::model::Model;
 use laravel::numeric::Decimal;
 use laravel::time::{Timestamp, civil};
@@ -124,7 +124,7 @@ pub(crate) struct Number(pub(crate) Option<f64>);
 impl Decode for Number {
     const NULLABLE: bool = true;
 
-    fn decode(row: &AnyRow, index: usize) -> laravel::Result<Self> {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
         if let Ok(value) = row.try_get::<Option<i64>>(index) {
             #[allow(clippy::cast_precision_loss)] // PHP reads the integer as a float too.
             return Ok(Self(value.map(|value| value as f64)));
@@ -153,7 +153,7 @@ pub(crate) struct GroupKey(pub(crate) String);
 impl Decode for GroupKey {
     const NULLABLE: bool = true;
 
-    fn decode(row: &AnyRow, index: usize) -> laravel::Result<Self> {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
         let key = if let Ok(value) = row.try_get::<Option<String>>(index) {
             value.unwrap_or_default()
         } else if let Ok(value) = row.try_get::<Option<i64>>(index) {
@@ -200,7 +200,7 @@ pub(crate) struct AggregateRow {
 }
 
 impl FromRow for AggregateRow {
-    fn from_row(row: &AnyRow) -> laravel::Result<Self> {
+    fn from_row(row: &Row) -> laravel::Result<Self> {
         let names = row.column_names();
         let has = |name: &str| names.contains(&name);
         let number = |name: &str| -> laravel::Result<Option<f64>> {
@@ -236,7 +236,7 @@ pub(crate) struct Span {
 }
 
 impl FromRow for Span {
-    fn from_row(row: &AnyRow) -> laravel::Result<Self> {
+    fn from_row(row: &Row) -> laravel::Result<Self> {
         Ok(Self {
             start: row.try_get::<Option<Timestamp>>("span_start").ok().flatten(),
             end: row.try_get::<Option<Timestamp>>("span_end").ok().flatten(),
