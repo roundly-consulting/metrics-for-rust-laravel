@@ -29,8 +29,8 @@ laravel-rust = { version = "0.3", default-features = false, features = ["databas
 # laravel-rust's own database crate (pinned exactly by it): `BuilderInternals::driver()`, the
 # driver a query will run on, which the trend SQL depends on.
 laravel_database = { package = "laravel-rust-database", version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel", features = ["database"] }
-enums-for-rust-laravel = { version = "0.1", path = "../enums-for-rust-laravel" }
+package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
+enums-for-rust-laravel = { version = "0.1" }
 futures-util = "0.3"
 hex = "0.4"
 md-5 = "0.11"
@@ -41,7 +41,7 @@ thiserror = "2"
 
 [dev-dependencies]
 laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel" }
+testing-for-rust-laravel = { version = "0.1" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints.rust]
