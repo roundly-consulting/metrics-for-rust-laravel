@@ -24,6 +24,8 @@ All notable changes to `metrics-for-rust-laravel` are documented in this file. T
 
 ### Fixed
 
+- On MySQL, a partition over a `DATE` column keys its groups `2023-03-01`, as PHP reads them, not
+  `2023-03-01 00:00:00` (Laravel Rust 0.3 reads a MySQL `DATE` as a date-time): the key is selected as text.
 - `metrics()` returns an error outside an application instead of panicking.
 - A model query keeps the connection it was put on, and the cache key includes the connection.
 - A template registered on the provider follows the configured `default_range`, `precision` and

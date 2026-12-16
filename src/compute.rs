@@ -528,16 +528,24 @@ pub(crate) async fn partition(
 /// One row per group, largest aggregate first. Without a value column, `count()` counts rows
 /// (`count(*)`): counting the group column itself reports 0 for the NULL group.
 async fn groups(settings: &Settings, aggregate: &Aggregate, group: &str) -> Result<Vec<(String, Group)>, MetricsError> {
-    let grammar = for_driver(aggregate.query.driver()?);
+    let driver = aggregate.query.driver()?;
+    let grammar = for_driver(driver);
     let group = grammar.wrap(group);
     let value = match aggregate.column.as_deref().filter(|column| !column.is_empty()) {
         Some(column) => grammar.wrap(column),
         None if aggregate.function == Function::Count => "*".to_owned(),
         None => group.clone(),
     };
+    // MySQL hands a DATE back as a date-time, so the key would read `2023-03-01 00:00:00`; its own
+    // text (PDO's, as PHP reads it) is `2023-03-01`.
+    let key = if matches!(driver, db::Driver::MySql | db::Driver::MariaDb) {
+        format!("cast({group} as char)")
+    } else {
+        group
+    };
 
     let mut selections = vec![
-        raw(group).alias("aggregate_partition"),
+        raw(key).alias("aggregate_partition"),
         raw(format!("{}({value})", aggregate.function.sql())).alias("aggregate"),
     ];
     if aggregate.function == Function::Average {
