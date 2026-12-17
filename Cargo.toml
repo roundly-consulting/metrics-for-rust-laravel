@@ -1,6 +1,6 @@
 [package]
 name = "metrics-for-rust-laravel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Dashboard metrics for Laravel Rust: value, trend, progress and partition metrics from any query, with date ranges, reporting timezones, caching and JSON envelopes."
@@ -25,12 +25,12 @@ mysql = ["laravel-rust/database-mysql", "package-toolkit-for-rust-laravel/mysql"
 features = ["sqlite"]
 
 [dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
+laravel-rust = { version = "0.4", default-features = false, features = ["database"] }
 # laravel-rust's own database crate (pinned exactly by it): `BuilderInternals::driver()`, the
 # driver a query will run on, which the trend SQL depends on.
-laravel_database = { package = "laravel-rust-database", version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
-enums-for-rust-laravel = { version = "0.1" }
+laravel_database = { package = "laravel-rust-database", version = "0.4", default-features = false, features = ["database"] }
+package-toolkit-for-rust-laravel = { version = "0.2", features = ["database"] }
+enums-for-rust-laravel = { version = "0.2" }
 futures-util = "0.3"
 hex = "0.4"
 md-5 = "0.11"
@@ -40,8 +40,8 @@ indexmap = "2"
 thiserror = "2"
 
 [dev-dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1" }
+laravel-rust = { version = "0.4", default-features = false, features = ["database-sqlite"] }
+testing-for-rust-laravel = { version = "0.2" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints.rust]
